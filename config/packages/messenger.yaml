@@ -1,0 +1,9 @@
+framework:
+    messenger:
+        transports:
+            async: 'doctrine://default?queue_name=user_records'
+
+        routing:
+            App\Message\UserRecordMessage: async
+
+
