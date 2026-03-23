@@ -4,8 +4,10 @@ namespace App\Entity;
 
 use App\Repository\UserRecordRepository;
 use Doctrine\ORM\Mapping as ORM;
+use OpenApi\Attributes as OA;
 
 #[ORM\Entity(repositoryClass: UserRecordRepository::class)]
+#[OA\Schema(schema: 'UserRecordResponse')]
 class UserRecord
 {
     #[ORM\Id]
@@ -14,21 +16,28 @@ class UserRecord
     private ?int $id = null;
 
     #[ORM\Column(length: 32, unique: true)]
+    #[OA\Property(example: 'f3a1b2c3d4e5f67890aabbccddeeff00')]
     private ?string $requestId = null;
 
     #[ORM\Column(length: 255)]
+    #[OA\Property(example: 'Імʼя')]
     private ?string $firstName = null;
 
     #[ORM\Column(length: 255)]
+    #[OA\Property(example: 'Прізвище')]
     private ?string $lastName = null;
 
+    /** @var list<string> */
     #[ORM\Column(type: 'json')]
+    #[OA\Property(type: 'array', items: new OA\Items(type: 'string'), example: ['+380971234567', '+380631234567'])]
     private array $phoneNumbers = [];
 
     #[ORM\Column(length: 100)]
+    #[OA\Property(example: '8.8.8.8')]
     private ?string $ip = null;
 
     #[ORM\Column(length: 255, nullable: true)]
+    #[OA\Property(example: 'United States', nullable: true)]
     private ?string $country = null;
 
     public function getId(): ?int
@@ -72,11 +81,17 @@ class UserRecord
         return $this;
     }
 
+    /**
+     * @return list<string>
+     */
     public function getPhoneNumbers(): array
     {
         return $this->phoneNumbers;
     }
 
+    /**
+     * @param list<string> $phoneNumbers
+     */
     public function setPhoneNumbers(array $phoneNumbers): static
     {
         $this->phoneNumbers = $phoneNumbers;

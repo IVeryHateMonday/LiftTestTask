@@ -2,7 +2,6 @@
 
 namespace App\Service\GeoIp;
 
-use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 final class IpLocateClient implements GeoIpClientInterface
@@ -29,7 +28,7 @@ final class IpLocateClient implements GeoIpClientInterface
             $data = $response->toArray(false);
 
             return \is_string($data['country'] ?? null) ? $data['country'] : null;
-        } catch (ExceptionInterface|\Throwable) {
+        } catch (\Throwable) {
             return null;
         }
     }

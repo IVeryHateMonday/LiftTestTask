@@ -59,6 +59,7 @@
         "symfony/polyfill-php84": "*"
     },
     "scripts": {
+        "phpstan": "phpstan analyse -c phpstan.neon --memory-limit=512M",
         "auto-scripts": {
             "cache:clear": "symfony-cmd",
             "assets:install %PUBLIC_DIR%": "symfony-cmd"
@@ -80,6 +81,8 @@
         }
     },
     "require-dev": {
+        "phpstan/phpstan": "^2.1",
+        "phpstan/phpstan-doctrine": "^2.0",
         "phpunit/phpunit": "^13.0",
         "symfony/browser-kit": "8.0.*",
         "symfony/css-selector": "8.0.*",

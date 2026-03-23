@@ -3,90 +3,82 @@
 namespace App\Controller;
 
 use App\Application\IngestUserRecord;
-use App\Application\Mapper\UserRequestMapper;
-use App\Application\Validation\ValidationException;
+use App\Dto\CreateUserRecordRequest;
 use App\Entity\UserRecord;
+use App\Http\Attribute\MapUserRecordPayload;
 use App\Http\ClientIpResolver;
 use App\Repository\UserRecordRepository;
-use Nelmio\ApiDocBundle\Annotation\Model;
-use OpenApi\Annotations as OA;
+use OpenApi\Attributes as OA;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Attribute\MapQueryParameter;
 use Symfony\Component\Routing\Attribute\Route;
 
 final class UserRecordController extends AbstractController
 {
     public function __construct(
-        private readonly UserRequestMapper $mapper,
         private readonly IngestUserRecord $ingestUserRecord,
         private readonly UserRecordRepository $userRecordRepository,
         private readonly ClientIpResolver $clientIpResolver,
     ) {
     }
 
-    /**
-     * Create a new user record (async).
-     *
-     * @OA\Post(
-     *     path="/api/users",
-     *     summary="Create user record",
-     *     @OA\RequestBody(
-     *         required=true,
-     *         @OA\JsonContent(
-     *             type="object",
-     *             required={"firstName","lastName","phoneNumbers"},
-     *             @OA\Property(property="firstName", type="string", example="Імʼя"),
-     *             @OA\Property(property="lastName", type="string", example="Прізвище"),
-     *             @OA\Property(
-     *                 property="phoneNumbers",
-     *                 type="array",
-     *                 @OA\Items(type="string"),
-     *                 example={"+380971234567","+380631234567"}
-     *             )
-     *         )
-     *     ),
-     *     @OA\Response(
-     *         response=202,
-     *         description="Accepted for processing",
-     *         @OA\JsonContent(
-     *             type="object",
-     *             @OA\Property(property="status", type="string", example="accepted"),
-     *             @OA\Property(property="requestId", type="string", example="f3a1b2c3d4e5f67890aabbccddeeff00")
-     *         )
-     *     ),
-     *     @OA\Response(
-     *         response=400,
-     *         description="Validation error",
-     *         @OA\JsonContent(
-     *             type="object",
-     *             @OA\Property(property="error", type="string", example="validation_failed"),
-     *             @OA\Property(property="fields", type="object", example={"firstName":{"This value should not be blank."}})
-     *         )
-     *     )
-     * )
-     */
+    #[OA\Post(
+        path: '/api/users',
+        summary: 'Create user record',
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\JsonContent(
+                type: 'object',
+                required: ['firstName', 'lastName', 'phoneNumbers'],
+                properties: [
+                    new OA\Property(property: 'firstName', type: 'string', example: 'Імʼя'),
+                    new OA\Property(property: 'lastName', type: 'string', example: 'Прізвище'),
+                    new OA\Property(
+                        property: 'phoneNumbers',
+                        type: 'array',
+                        items: new OA\Items(type: 'string'),
+                        example: ['+380971234567', '+380631234567']
+                    ),
+                ]
+            )
+        ),
+        responses: [
+            new OA\Response(
+                response: 202,
+                description: 'Accepted for processing',
+                content: new OA\JsonContent(
+                    properties: [
+                        new OA\Property(property: 'status', type: 'string', example: 'accepted'),
+                        new OA\Property(property: 'requestId', type: 'string', example: 'f3a1b2c3d4e5f67890aabbccddeeff00'),
+                    ],
+                    type: 'object'
+                )
+            ),
+            new OA\Response(
+                response: 400,
+                description: 'Validation or payload error',
+                content: new OA\JsonContent(
+                    properties: [
+                        new OA\Property(property: 'error', type: 'string', example: 'validation_failed'),
+                    ],
+                    type: 'object'
+                )
+            ),
+        ]
+    )]
     #[Route('/api/users', name: 'api_users_create', methods: ['POST'])]
-    public function create(Request $request): JsonResponse
+    public function create(
+        Request $request,
+        #[MapUserRecordPayload] CreateUserRecordRequest $createUserRecordRequest,
+    ): JsonResponse
     {
-        $data = json_decode((string) $request->getContent(), true);
-        if (!\is_array($data)) {
-            return $this->json(['error' => 'invalid_json'], Response::HTTP_BAD_REQUEST);
-        }
-
-        $dto = $this->mapper->fromArray($data);
         $ip = $this->clientIpResolver->resolve($request);
         $requestId = bin2hex(random_bytes(16));
 
-        try {
-            $this->ingestUserRecord->execute($dto, $ip, $requestId);
-        } catch (ValidationException $e) {
-            return $this->json(
-                ['error' => 'validation_failed', 'fields' => $e->errors()],
-                Response::HTTP_BAD_REQUEST
-            );
-        }
+        $this->ingestUserRecord->execute($createUserRecordRequest, $ip, $requestId);
 
         return $this->json(
             ['status' => 'accepted', 'requestId' => $requestId],
@@ -94,55 +86,55 @@ final class UserRecordController extends AbstractController
         );
     }
 
-    /**
-     * List stored user records.
-     *
-     * @OA\Get(
-     *     path="/api/users",
-     *     summary="List user records",
-     *     @OA\Parameter(
-     *         name="sort",
-     *         in="query",
-     *         description="Sort field (whitelist). Default: lastName",
-     *         @OA\Schema(type="string", default="lastName", enum={"lastName"})
-     *     ),
-     *     @OA\Parameter(
-     *         name="order",
-     *         in="query",
-     *         description="Sort direction. Default: asc",
-     *         @OA\Schema(type="string", default="asc", enum={"asc","desc"})
-     *     ),
-     *     @OA\Parameter(
-     *         name="page",
-     *         in="query",
-     *         description="Page number (1-based). Default: 1",
-     *         @OA\Schema(type="integer", default=1, minimum=1)
-     *     ),
-     *     @OA\Parameter(
-     *         name="limit",
-     *         in="query",
-     *         description="Items per page. Default: 20, max: 100",
-     *         @OA\Schema(type="integer", default=20, minimum=1, maximum=100)
-     *     ),
-     *     @OA\Response(
-     *         response=200,
-     *         description="List of user records",
-     *         @OA\JsonContent(type="array", @OA\Items(ref=@Model(type=UserRecord::class)))
-     *     ),
-     *     @OA\Response(
-     *         response=400,
-     *         description="Bad request",
-     *         @OA\JsonContent(type="object", @OA\Property(property="error", type="string"))
-     *     )
-     * )
-     */
+    #[OA\Get(
+        path: '/api/users',
+        summary: 'List user records',
+        parameters: [
+            new OA\Parameter(name: 'sort', in: 'query', description: 'Sort field', schema: new OA\Schema(type: 'string', default: 'lastName', enum: ['lastName'])),
+            new OA\Parameter(name: 'order', in: 'query', description: 'Sort direction', schema: new OA\Schema(type: 'string', default: 'asc', enum: ['asc', 'desc'])),
+            new OA\Parameter(name: 'page', in: 'query', description: 'Page number', schema: new OA\Schema(type: 'integer', default: 1, minimum: 1)),
+            new OA\Parameter(name: 'limit', in: 'query', description: 'Items per page', schema: new OA\Schema(type: 'integer', default: 20, minimum: 1, maximum: 100)),
+        ],
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: 'List of user records',
+                content: new OA\JsonContent(
+                    type: 'array',
+                    items: new OA\Items(
+                        type: 'object',
+                        properties: [
+                            new OA\Property(property: 'id', type: 'integer', example: 1),
+                            new OA\Property(property: 'requestId', type: 'string', example: 'f3a1b2c3d4e5f67890aabbccddeeff00'),
+                            new OA\Property(property: 'firstName', type: 'string', example: 'Імʼя'),
+                            new OA\Property(property: 'lastName', type: 'string', example: 'Прізвище'),
+                            new OA\Property(property: 'phoneNumbers', type: 'array', items: new OA\Items(type: 'string')),
+                            new OA\Property(property: 'ip', type: 'string', example: '8.8.8.8'),
+                            new OA\Property(property: 'country', type: 'string', nullable: true, example: 'United States'),
+                        ]
+                    )
+                )
+            ),
+            new OA\Response(
+                response: 400,
+                description: 'Bad request',
+                content: new OA\JsonContent(
+                    type: 'object',
+                    properties: [new OA\Property(property: 'error', type: 'string')]
+                )
+            ),
+        ]
+    )]
     #[Route('/api/users', name: 'api_users_list', methods: ['GET'])]
-    public function list(Request $request): JsonResponse
+    public function list(
+        #[MapQueryParameter] string $sort = 'lastName',
+        #[MapQueryParameter] string $order = 'asc',
+        #[MapQueryParameter] int $page = 1,
+        #[MapQueryParameter] int $limit = 20,
+    ): JsonResponse
     {
-        $sort = (string) $request->query->get('sort', 'lastName');
-        $order = strtolower((string) $request->query->get('order', 'asc'));
-        $page = max(1, (int) $request->query->get('page', 1));
-        $limit = (int) $request->query->get('limit', 20);
+        $order = strtolower($order);
+        $page = max(1, $page);
         $limit = min(100, max(1, $limit));
 
         if (!\in_array($sort, ['lastName'], true)) {
